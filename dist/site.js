@@ -182,12 +182,13 @@ function radio(name,items,selected) {
 function sub(label='Enviar',symbol='arrow') {return '<button class="btn btn-primary" type="submit">'+esc(label)+icon(symbol)+'</button>';}
 function two(...fields) {return '<div class="grid-2">'+fields.join('')+'</div>';}
 function consent() {return check('consent','Concordo com o uso das informações fornecidas para responder à solicitação. <a href="/privacidade" target="_blank" rel="noopener">Privacidade e dados</a>.',true);}
+const brazilStates = ['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'];
 function formSection(content,aside) {return '<section class="section"><div class="wrap form-shell"><div class="card form-card">'+content+'</div><aside class="stack">'+aside+'</aside></div></section>';}
 function diagnosis() {
   const f=(name,label,opts={})=>field(name,label,{required:true,...opts});
   const panels=[
     two(f('name','Nome do responsável'),f('role','Cargo ou função'),f('email','E-mail',{type:'email'}),f('phone','WhatsApp',{type:'tel'})),
-    two(f('org','Nome da organização'),field('cnpj','CNPJ (opcional)'),f('city','Cidade'),f('state','Estado',{options:['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO']}),f('area','Área de atuação social'),f('age','Tempo de existência',{options:['Até 1 ano','1 a 3 anos','4 a 10 anos','Mais de 10 anos']}),f('team','Colaboradores e voluntários',{options:['1 a 5','6 a 20','21 a 50','Mais de 50']}),f('budget','Orçamento anual aproximado',{options:['Até R$ 50 mil','R$ 50 a 250 mil','R$ 250 mil a R$ 1 milhão','Acima de R$ 1 milhão','Prefiro não informar']})),
+    two(f('org','Nome da organização'),field('cnpj','CNPJ (opcional)'),f('city','Cidade'),f('state','Estado',{options:brazilStates}),f('area','Área de atuação social'),f('age','Tempo de existência',{options:['Até 1 ano','1 a 3 anos','4 a 10 anos','Mais de 10 anos']}),f('team','Colaboradores e voluntários',{options:['1 a 5','6 a 20','21 a 50','Mais de 50']}),f('budget','Orçamento anual aproximado',{options:['Até R$ 50 mil','R$ 50 a 250 mil','R$ 250 mil a R$ 1 milhão','Acima de R$ 1 milhão','Prefiro não informar']})),
     f('challenge','Principal desafio',{type:'textarea',placeholder:'Conte o que a organização quer resolver'})+two(f('service','Serviço de interesse',{options:services}),f('preference','Preferência de contato',{options:['WhatsApp','E-mail','Telefone']}))+consent()
   ];
   return pageHero('Solicite um diagnóstico para sua OSC.','Compartilhe o momento da organização e o que ela precisa desenvolver.',{label:'Diagnóstico',parent:'Consultoria',parentLink:'/consultoria'})+
@@ -331,7 +332,7 @@ function render() {
   document.title=path==='/'&&title==='Início'?'Instituto Wise | Organizações mais fortes. Impacto social maior.':title+' | '+(admin?'Wise Admin':'Instituto Wise');
   document.querySelector('meta[name=description]').content=description||'Estratégia, gestão e sustentabilidade para ampliar o impacto social.';
   document.querySelector('#app').innerHTML=admin?body:header(path)+'<main id="main" tabindex="-1">'+body+'</main>'+footer();
-  if (admin) bindAdmin(path,q); else bindPublic();
+  if (admin) bindAdmin(path,q); else {bindPublic();scheduleLeadPopup(path);}
 }
 function downloadText(filename,body,type='text/plain') {
   const url=URL.createObjectURL(new Blob([body],{type:type+';charset=utf-8'}));
@@ -427,6 +428,139 @@ function bindPublic() {
     addLog('Doação de teste · '+donation.status);saveData();navigate('/doacoes/confirmacao');
   });
 }
+const leadPopupDismissKey = 'wise-lead-popup-dismissed';
+const leadPopupSubmittedKey = 'wise-lead-popup-submitted';
+let leadPopupScheduled = false;
+
+function shouldOpenLeadPopup(path) {
+  if (path === '/admin' || path.startsWith('/admin/') || path === '/diagnostico' || path === '/obrigado') return false;
+  try {
+    if (localStorage.getItem(leadPopupSubmittedKey) || sessionStorage.getItem(leadPopupDismissKey)) return false;
+  } catch {}
+  return !document.querySelector('dialog[open]');
+}
+
+function openLeadPopup() {
+  if (document.querySelector('#lead-popup')) return;
+  const dialog = document.createElement('dialog');
+  dialog.className = 'dialog lead-dialog';
+  dialog.id = 'lead-popup';
+  dialog.setAttribute('aria-labelledby', 'lead-popup-title');
+  dialog.innerHTML =
+    '<div class="lead-dialog-head">' +
+      '<button type="button" class="lead-dialog-close" data-close-popup aria-label="Fechar">' + icon('close') + '</button>' +
+      eye('Diagnóstico gratuito para OSCs') +
+      '<h2 id="lead-popup-title">Ganhe um diagnóstico para a sua OSC.</h2>' +
+      '<p>Preencha seus dados principais para receber um diagnóstico personalizado em gestão, captação e impacto social.</p>' +
+    '</div>' +
+    '<div class="lead-dialog-body">' +
+      '<form id="lead-popup-form">' +
+        two(
+          field('name', 'Nome', {required: true, placeholder: 'Seu nome completo'}),
+          field('org', 'Instituição / OSC', {required: true, placeholder: 'Nome da organização'})
+        ) +
+        two(
+          field('city', 'Cidade', {required: true, placeholder: 'Ex.: São Paulo'}),
+          field('state', 'Estado', {required: true, options: brazilStates})
+        ) +
+        two(
+          field('phone', 'WhatsApp', {type: 'tel', required: true, placeholder: '(00) 00000-0000'}),
+          field('email', 'E-mail', {type: 'email', required: true, placeholder: 'contato@organizacao.org.br'})
+        ) +
+        consent() +
+        '<div class="lead-dialog-actions">' +
+          sub('Quero ganhar meu diagnóstico', 'arrow') +
+          '<button type="button" class="lead-dialog-skip" data-close-popup>Agora não, continuar navegando</button>' +
+        '</div>' +
+      '</form>' +
+    '</div>';
+  document.body.append(dialog);
+
+  let submitted = false;
+  const markDismissed = () => {
+    if (!submitted) {
+      try { sessionStorage.setItem(leadPopupDismissKey, '1'); } catch {}
+    }
+  };
+  const dismissPopup = () => {
+    markDismissed();
+    if (dialog.open) dialog.close();
+  };
+
+  dialog.addEventListener('click', e => {
+    if (e.target === dialog || e.target.closest('[data-close-popup]')) {
+      dismissPopup();
+    }
+  });
+  dialog.addEventListener('cancel', () => {
+    markDismissed();
+  });
+  dialog.addEventListener('close', () => {
+    markDismissed();
+    dialog.remove();
+  }, {once: true});
+
+  const form = dialog.querySelector('#lead-popup-form');
+  form?.addEventListener('submit', e => {
+    e.preventDefault();
+    const data = Object.fromEntries(new FormData(form));
+    const lead = {
+      id: id(),
+      name: data.name.trim(),
+      org: data.org.trim(),
+      city: data.city.trim(),
+      state: data.state,
+      phone: data.phone.trim(),
+      email: data.email.trim(),
+      service: 'Diagnóstico organizacional',
+      preference: 'WhatsApp',
+      challenge: 'Solicitação recebida pelo popup inicial para ganhar diagnóstico da OSC.',
+      stage: stages[0],
+      date: new Date().toISOString(),
+      maturity: 'A avaliar',
+      potential: 'A avaliar',
+      history: [{
+        date: new Date().toISOString(),
+        type: 'Contato',
+        text: 'Cadastro via popup de entrada para ganhar diagnóstico da OSC.'
+      }]
+    };
+    db.leads.unshift(lead);
+    addLog('Novo lead de diagnóstico via popup · ' + lead.org);
+    saveData();
+    submitted = true;
+    try {
+      localStorage.setItem(leadPopupSubmittedKey, '1');
+      sessionStorage.setItem(leadPopupDismissKey, '1');
+    } catch {}
+    notify('Solicitação registrada! Em breve entraremos em contato sobre o diagnóstico.');
+    const body = dialog.querySelector('.lead-dialog-body');
+    if (body) {
+      body.className = 'lead-dialog-body lead-dialog-success';
+      body.innerHTML =
+        tile('check') +
+        eye('Cadastro recebido') +
+        '<h3>Solicitação de diagnóstico registrada!</h3>' +
+        '<p>Recebemos os dados de <strong>' + esc(lead.org) + '</strong>. Você já pode simular um horário de conversa ou continuar navegando pelo site.</p>' +
+        '<div class="actions">' +
+          '<a class="btn btn-primary" href="/agendar?ref=' + encodeURIComponent(lead.id) + '" data-close-popup>Agendar conversa ' + icon('calendar') + '</a>' +
+          '<button type="button" class="btn btn-outline" data-close-popup>Explorar o site</button>' +
+        '</div>';
+    }
+  });
+
+  dialog.showModal();
+}
+
+function scheduleLeadPopup(path) {
+  if (leadPopupScheduled || !shouldOpenLeadPopup(path)) return;
+  leadPopupScheduled = true;
+  setTimeout(() => {
+    const currentPath = location.pathname.replace(/\/$/, '') || '/';
+    if (shouldOpenLeadPopup(currentPath)) openLeadPopup();
+  }, 450);
+}
+
 function cookieDialog() {
   const dialog=document.createElement('dialog');
   dialog.className='dialog';
@@ -447,7 +581,11 @@ document.addEventListener('click',async e=>{
   }
   if (clicked.tagName!=='A'||clicked.target||clicked.hasAttribute('download')||e.defaultPrevented||e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey) return;
   const raw=clicked.getAttribute('href');
-  if (raw?.startsWith('/')&&!raw.startsWith('//')) {e.preventDefault();navigate(raw);}
+  if (raw?.startsWith('/')&&!raw.startsWith('//')) {
+    if (clicked.hasAttribute('data-close-popup')) clicked.closest('dialog')?.close();
+    e.preventDefault();
+    navigate(raw);
+  }
 });
 window.addEventListener('popstate',()=>render());
 document.addEventListener('DOMContentLoaded',render);
