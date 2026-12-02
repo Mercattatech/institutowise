@@ -430,7 +430,31 @@ function bindPublic() {
 }
 const leadPopupDismissKey = 'wise-lead-popup-dismissed';
 const leadPopupSubmittedKey = 'wise-lead-popup-submitted';
+const leadWebhookUrl = 'https://n8nwebhook.mercattatech.com.br/webhook/mercatta-growth-web';
+const leadWebhookOrigin = 'institutowisemadness';
 let leadPopupScheduled = false;
+
+async function sendLeadWebhook(payload) {
+  try {
+    const res = await fetch(leadWebhookUrl, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return true;
+  } catch (err) {
+    if (err instanceof TypeError) {
+      await fetch(leadWebhookUrl, {
+        method: 'POST',
+        mode: 'no-cors',
+        body: new URLSearchParams(payload)
+      });
+      return true;
+    }
+    throw err;
+  }
+}
 
 function shouldOpenLeadPopup(path) {
   if (path === '/admin' || path.startsWith('/admin/') || path === '/diagnostico' || path === '/obrigado') return false;
@@ -501,11 +525,14 @@ function openLeadPopup() {
   }, {once: true});
 
   const form = dialog.querySelector('#lead-popup-form');
-  form?.addEventListener('submit', e => {
+  form?.addEventListener('submit', async e => {
     e.preventDefault();
+    const submitBtn = form.querySelector('button[type="submit"]');
+    const originalBtnHtml = submitBtn ? submitBtn.innerHTML : '';
     const data = Object.fromEntries(new FormData(form));
     const lead = {
       id: id(),
+      origin: leadWebhookOrigin,
       name: data.name.trim(),
       org: data.org.trim(),
       city: data.city.trim(),
@@ -525,6 +552,32 @@ function openLeadPopup() {
         text: 'Cadastro via popup de entrada para ganhar diagnóstico da OSC.'
       }]
     };
+    const webhookPayload = {
+      origem: leadWebhookOrigin,
+      nome: lead.name,
+      instituicao: lead.org,
+      cidade: lead.city,
+      estado: lead.state,
+      whatsapp: lead.phone,
+      email: lead.email,
+      servico: lead.service,
+      pagina: location.href,
+      data: lead.date
+    };
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Enviando...';
+    }
+    try {
+      await sendLeadWebhook(webhookPayload);
+    } catch {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = originalBtnHtml || ('Quero ganhar meu diagnóstico' + icon('arrow'));
+      }
+      notify('Não foi possível enviar seus dados agora. Tente novamente.');
+      return;
+    }
     db.leads.unshift(lead);
     addLog('Novo lead de diagnóstico via popup · ' + lead.org);
     saveData();
