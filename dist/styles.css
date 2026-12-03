@@ -58,3 +58,9 @@
 .lead-dialog-success .tile-icon{margin:0 auto 14px;width:52px;height:52px}
 .lead-dialog-success .actions{justify-content:center}
 @media(max-width:680px){.lead-dialog-body .grid-2{grid-template-columns:1fr}.lead-dialog-head{padding:20px 48px 18px 18px}.lead-dialog-body{padding:18px}}
+.video-showcase{position:relative;overflow:hidden}
+.video-frame{position:relative;max-width:1040px;margin-inline:auto;isolation:isolate}
+.video-frame:after{content:"";position:absolute;z-index:-1;inset:14px -12px -12px 14px;border-right:2px solid var(--red);border-bottom:2px solid var(--red);border-radius:0 0 16px 0;pointer-events:none}
+.video-box{position:relative;padding-top:56.25%;border-radius:12px;overflow:hidden;background:#0d0c0c;box-shadow:0 24px 60px #00000066;border:1px solid #ffffff1c}
+.video-box iframe{border:0;position:absolute;top:0;left:0;height:100%;width:100%}
+@media(max-width:680px){.video-frame:after{inset:10px -8px -8px 10px}}
